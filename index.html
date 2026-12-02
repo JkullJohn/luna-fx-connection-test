@@ -29,7 +29,7 @@ input{width:100%;min-width:0;background:var(--panel2);color:var(--text);border:1
 .comparegrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin-top:12px}
 .tfgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.tfcard{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:12px;min-width:0}.tfcard strong{display:block;font-size:17px;margin-top:5px}.tfmeta{font-size:11px;color:var(--muted);margin-top:5px;line-height:1.5}@media(max-width:520px){.tfgrid{grid-template-columns:1fr}}
 @media(max-width:760px){.comparegrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:360px){.v{font-size:17px}.formgrid{grid-template-columns:1fr}}
+@media(max-width:360px){.v{font-size:17px}.formgrid{grid-template-columns:1fr}}.history-actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:12px}.history-list{display:grid;gap:7px;margin-top:12px}.history-row{display:grid;grid-template-columns:1.2fr 1fr 1fr 1fr;gap:8px;padding:9px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;font-size:11px}.history-row span{min-width:0;overflow-wrap:anywhere}.history-head{color:var(--muted)}@media(max-width:520px){.history-row{grid-template-columns:1fr 1fr}}
 </style>
 </head>
 <body><main>
@@ -104,6 +104,21 @@ input{width:100%;min-width:0;background:var(--panel2);color:var(--text);border:1
  </div>
  <p class="note" id="cmpNote" style="margin-bottom:0">No MT5 values have been entered. Price differences are shown in pips (1 pip = 0.0001 for EURUSD). A one-time match does not prove long-term feed parity.</p>
 </section>
+<section class="panel wide" id="comparisonHistory">
+ <h2>MT5 comparison history &amp; summary</h2>
+ <p class="note">Each saved row is a manual snapshot taken when you tap Compare. The dashboard stores the latest 50 samples in this browser on this device only. It does not sync to an account or prove feed parity by itself.</p>
+ <div class="metrics">
+  <div class="metric"><div class="k">Saved samples</div><strong id="histCount">0</strong></div>
+  <div class="metric"><div class="k">Average absolute Bid difference</div><strong id="histAvgBid">—</strong></div>
+  <div class="metric"><div class="k">Average absolute Ask difference</div><strong id="histAvgAsk">—</strong></div>
+  <div class="metric"><div class="k">Largest absolute difference</div><strong id="histMaxDiff">—</strong></div>
+  <div class="metric"><div class="k">Average MT5 spread</div><strong id="histAvgSpread">—</strong></div>
+  <div class="metric"><div class="k">Average signed Bid / Ask difference</div><strong id="histSigned">—</strong></div>
+ </div>
+ <div class="history-actions"><button id="exportHistory" type="button">Export CSV</button></div>
+ <div class="history-list" id="historyRows"><div class="note">No comparison samples saved yet.</div></div>
+ <p class="note" id="historyStorageNote" style="margin-bottom:0">History is stored locally in this browser. Clearing browser site data may remove it.</p>
+</section>
 <section class="panel wide"><h2>Feed diagnostics</h2><div class="metrics">
  <div class="metric"><div class="k">Connection</div><strong id="connection">Not started</strong></div>
  <div class="metric"><div class="k">Selected symbol</div><strong id="symbol">frxEURUSD (pending)</strong></div>
@@ -117,6 +132,7 @@ input{width:100%;min-width:0;background:var(--panel2);color:var(--text);border:1
 <script src="./indicators.js"></script>
 <script src="./market-structure.js"></script>
 <script src="./support-resistance.js"></script>
+<script src="./comparison-history.js"></script>
 <script>
 (function(){
 "use strict";
@@ -154,6 +170,7 @@ function confirmedSwings(data){
 }
 function updateComparison(){
  var pub=Number($("price").textContent),bid=Number($("mt5Bid").value),ask=Number($("mt5Ask").value);
+ if(!lastTickEpoch||!Number.isFinite(pub)){$("cmpStatus").textContent="Waiting for live public tick";$("cmpNote").textContent="Connect the live feed and wait for a fresh public tick before saving a comparison.";return;}
  if(!Number.isFinite(pub)||!Number.isFinite(bid)||!Number.isFinite(ask)||bid<=0||ask<=0||ask<bid){
   $("cmpPublic").textContent=Number.isFinite(pub)?fmt(pub):"—";$("cmpSpread").textContent="—";$("cmpBidDiff").textContent="—";$("cmpAskDiff").textContent="—";$("cmpPosition").textContent="—";$("cmpStatus").textContent="Enter valid Bid/Ask";$("cmpNote").textContent="Enter positive MT5 prices with Ask greater than or equal to Bid. Then compare again.";return;
  }
@@ -164,6 +181,8 @@ function updateComparison(){
  $("cmpPosition").textContent=pub<bid?"Below Bid":pub>ask?"Above Ask":"Inside MT5 spread";
  $("cmpStatus").textContent="Compared";$("cmpStatus").className="bull";
  $("cmpNote").textContent="Snapshot comparison captured now. Public tick timestamp: "+($("ticktime").textContent||"not available")+". This result will not change as new ticks arrive. Capture fresh MT5 Bid/Ask values and tap Compare again for another sample.";
+ var sample=window.LunaComparison.create({publicPrice:pub,mt5Bid:bid,mt5Ask:ask,publicEpoch:lastTickEpoch,capturedAt:Date.now()});
+ comparisonHistory.unshift(sample);comparisonHistory=comparisonHistory.slice(0,50);saveComparisonHistory();renderComparisonHistory();
 }
 function renderTimeframe(granularity,candles){
  var cfg=tfFrames[granularity],closes=candles.map(function(c){return c.close});
@@ -253,6 +272,41 @@ function onSymbols(d){
  [ {g:300,id:5},{g:900,id:15},{g:3600,id:60} ].forEach(function(q){send({ticks_history:symbol,count:120,end:"latest",style:"candles",granularity:q.g,req_id:q.id})});
  send({ticks:symbol,subscribe:1,req_id:3});
 }
+var comparisonHistory=[];
+var historyStorageKey="lunaFxMt5ComparisonsV1";
+function loadComparisonHistory(){
+ try{var saved=JSON.parse(localStorage.getItem(historyStorageKey)||"[]");if(Array.isArray(saved))comparisonHistory=saved.filter(function(x){return x&&Number.isFinite(x.publicPrice)&&Number.isFinite(x.mt5Bid)&&Number.isFinite(x.mt5Ask)&&Number.isFinite(x.capturedAt)}).slice(0,50)}
+ catch(e){comparisonHistory=[];$("historyStorageNote").textContent="Local history could not be read in this browser session; new samples may still be used temporarily."}
+ renderComparisonHistory();
+}
+function saveComparisonHistory(){
+ try{localStorage.setItem(historyStorageKey,JSON.stringify(comparisonHistory));$("historyStorageNote").textContent="Saved locally on this device · latest "+comparisonHistory.length+" samples retained."}
+ catch(e){$("historyStorageNote").textContent="Browser storage is unavailable or full. Samples remain visible until this page is closed; export CSV to keep a copy."}
+}
+function renderComparisonHistory(){
+ var s=window.LunaComparison.summarize(comparisonHistory);
+ $("histCount").textContent=String(s.count);
+ $("histAvgBid").textContent=s.count?s.avgAbsBidDiffPips.toFixed(2)+" pips":"—";
+ $("histAvgAsk").textContent=s.count?s.avgAbsAskDiffPips.toFixed(2)+" pips":"—";
+ $("histMaxDiff").textContent=s.count?s.maxAbsDiffPips.toFixed(2)+" pips":"—";
+ $("histAvgSpread").textContent=s.count?s.avgSpreadPips.toFixed(2)+" pips":"—";
+ $("histSigned").textContent=s.count?(s.avgBidDiffPips>=0?"+":"")+s.avgBidDiffPips.toFixed(2)+" / "+(s.avgAskDiffPips>=0?"+":"")+s.avgAskDiffPips.toFixed(2)+" pips":"—";
+ var rows=$("historyRows");rows.innerHTML="";
+ if(!comparisonHistory.length){rows.innerHTML='<div class="note">No comparison samples saved yet. Enter a simultaneous MT5 Bid/Ask quote and tap Compare.</div>';return}
+ var head=document.createElement("div");head.className="history-row history-head";head.innerHTML="<span>Captured (WAT)</span><span>Public price</span><span>Bid diff</span><span>Ask diff</span>";rows.appendChild(head);
+ comparisonHistory.slice(0,10).forEach(function(x){
+  var row=document.createElement("div");row.className="history-row";
+  var wat=new Date(x.capturedAt).toLocaleString("en-GB",{timeZone:"Africa/Lagos",hour12:false});
+  [wat,Number(x.publicPrice).toFixed(5),(x.bidDiffPips>=0?"+":"")+Number(x.bidDiffPips).toFixed(1)+" pips",(x.askDiffPips>=0?"+":"")+Number(x.askDiffPips).toFixed(1)+" pips"].forEach(function(v){var cell=document.createElement("span");cell.textContent=v;row.appendChild(cell)});
+  rows.appendChild(row);
+ });
+}
+$("exportHistory").addEventListener("click",function(){
+ if(!comparisonHistory.length){$("historyStorageNote").textContent="There are no samples to export yet.";return}
+ var csv=window.LunaComparison.toCsv(comparisonHistory),blob=new Blob([csv],{type:"text/csv;charset=utf-8"}),url=URL.createObjectURL(blob),a=document.createElement("a");
+ a.href=url;a.download="luna-fx-mt5-comparisons.csv";document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);
+});
+loadComparisonHistory();
 $("compareBtn").addEventListener("click",updateComparison);
 var reconnectTimer=null,reconnectAttempts=0,connectedAt=0;
 function connectFeed(isRetry){
