@@ -1,7 +1,7 @@
 name: Indicator tests
 on:
   push:
-    branches: [main, feature/eurusd-feed-verification]
+    branches: [main, feature/eurusd-feed-verification, feature/mt5-comparison-history]
   pull_request:
     branches: [main]
   workflow_dispatch:
