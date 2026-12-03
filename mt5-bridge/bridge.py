@@ -86,6 +86,7 @@ class Handler(BaseHTTPRequestHandler):
         if origin in ALLOWED_ORIGINS:
             self.send_header("Access-Control-Allow-Origin", origin)
             self.send_header("Vary", "Origin")
+            self.send_header("Access-Control-Allow-Private-Network", "true")
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
@@ -119,6 +120,21 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200 if payload.get("ok") else 503, payload)
             return
         self._send(404, {"ok": False, "message": "Not found"})
+
+    def do_OPTIONS(self) -> None:  # noqa: N802
+        host = self.headers.get("Host", "")
+        origin = self.headers.get("Origin", "")
+        if host not in {f"{HOST}:{PORT}", f"localhost:{PORT}"} or origin not in ALLOWED_ORIGINS:
+            self._send(403, {"ok": False, "message": "Preflight request is not allowed"})
+            return
+        self.send_response(204)
+        self.send_header("Access-Control-Allow-Origin", origin)
+        self.send_header("Vary", "Origin")
+        self.send_header("Access-Control-Allow-Methods", "GET, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.send_header("Access-Control-Allow-Private-Network", "true")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
 
     def do_POST(self) -> None:  # noqa: N802
         self._send(405, {"ok": False, "message": "Read-only bridge: POST is disabled"})
