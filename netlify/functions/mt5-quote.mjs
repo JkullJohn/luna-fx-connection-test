@@ -8,7 +8,7 @@ function reply(status, body) {
 }
 function authorized(request) {
   const expected = process.env.LUNA_BRIDGE_TOKEN || "";
-  const supplied = (request.headers.get("authorization") || "").replace(/^Bearer\\s+/i, "");
+  const supplied = (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
   if (expected.length < 32 || supplied.length !== expected.length) return false;
   try { return timingSafeEqual(Buffer.from(expected), Buffer.from(supplied)); }
   catch { return false; }
