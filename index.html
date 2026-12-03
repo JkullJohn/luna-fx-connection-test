@@ -29,7 +29,7 @@ input{width:100%;min-width:0;background:var(--panel2);color:var(--text);border:1
 .comparegrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin-top:12px}
 .tfgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.tfcard{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:12px;min-width:0}.tfcard strong{display:block;font-size:17px;margin-top:5px}.tfmeta{font-size:11px;color:var(--muted);margin-top:5px;line-height:1.5}@media(max-width:520px){.tfgrid{grid-template-columns:1fr}}
 @media(max-width:760px){.comparegrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:360px){.v{font-size:17px}.formgrid{grid-template-columns:1fr}}.history-actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:12px}.history-list{display:grid;gap:7px;margin-top:12px}.history-row{display:grid;grid-template-columns:1.2fr 1fr 1fr 1fr;gap:8px;padding:9px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;font-size:11px}.history-row span{min-width:0;overflow-wrap:anywhere}.history-head{color:var(--muted)}@media(max-width:520px){.history-row{grid-template-columns:1fr 1fr}}
+@media(max-width:360px){.v{font-size:17px}.formgrid{grid-template-columns:1fr}}.history-actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:12px}.history-list{display:grid;gap:7px;margin-top:12px}.history-row{display:grid;grid-template-columns:1.2fr 1fr 1fr 1fr .7fr;gap:8px;padding:9px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;font-size:11px}.history-row span{min-width:0;overflow-wrap:anywhere}.history-head{color:var(--muted)}@media(max-width:520px){.history-row{grid-template-columns:1fr 1fr}}
 </style>
 </head>
 <body><main>
@@ -104,9 +104,23 @@ input{width:100%;min-width:0;background:var(--panel2);color:var(--text);border:1
  </div>
  <p class="note" id="cmpNote" style="margin-bottom:0">No MT5 values have been entered. Price differences are shown in pips (1 pip = 0.0001 for EURUSD). A one-time match does not prove long-term feed parity.</p>
 </section>
+<section class="panel wide" id="mt5LiveBridge">
+ <h2>Live Deriv MT5 desktop connection</h2>
+ <p class="note">Connects to the read-only helper running on this same Windows computer. No MT5 credentials are requested. Automatic comparison samples are saved only when both feeds have fresh timestamps within 3 seconds.</p>
+ <button id="mt5BridgeToggle" type="button">Connect local MT5</button>
+ <div class="comparegrid">
+  <div class="metric"><div class="k">Local bridge</div><strong id="mt5BridgeStatus">Not connected</strong></div>
+  <div class="metric"><div class="k">MT5 Bid</div><strong id="mt5LiveBid">—</strong></div>
+  <div class="metric"><div class="k">MT5 Ask</div><strong id="mt5LiveAsk">—</strong></div>
+  <div class="metric"><div class="k">MT5 tick time</div><strong id="mt5LiveTime">—</strong></div>
+  <div class="metric"><div class="k">Automatic samples</div><strong id="mt5AutoCount">0</strong></div>
+  <div class="metric"><div class="k">Last sync difference</div><strong id="mt5SyncDelta">—</strong></div>
+ </div>
+ <p class="note" id="mt5BridgeNote" style="margin-bottom:0">Start the local helper on the Windows computer, then connect here. This panel works only when the dashboard is open on that same computer.</p>
+</section>
 <section class="panel wide" id="comparisonHistory">
  <h2>MT5 comparison history &amp; summary</h2>
- <p class="note">Each saved row is a manual snapshot taken when you tap Compare. The dashboard stores the latest 50 samples in this browser on this device only. It does not sync to an account or prove feed parity by itself.</p>
+ <p class="note">Saved rows include manual snapshots and synchronized automatic samples from the local MT5 bridge. The dashboard stores the latest 50 samples in this browser on this device only. It does not sync to an account or prove feed parity by itself.</p>
  <div class="metrics">
   <div class="metric"><div class="k">Saved samples</div><strong id="histCount">0</strong></div>
   <div class="metric"><div class="k">Average absolute Bid difference</div><strong id="histAvgBid">—</strong></div>
@@ -184,6 +198,62 @@ function updateComparison(){
  var sample=window.LunaComparison.create({publicPrice:pub,mt5Bid:bid,mt5Ask:ask,publicEpoch:lastTickEpoch,capturedAt:Date.now()});
  comparisonHistory.unshift(sample);comparisonHistory=comparisonHistory.slice(0,50);saveComparisonHistory();renderComparisonHistory();
 }
+var mt5BridgeTimer=null,mt5LastQuote=null,mt5AutoSampleCount=0,lastAutoSampleAt=0,lastSampledPublicEpoch=0,lastSampledMt5Epoch=0;
+function stopMt5Bridge(){
+ if(mt5BridgeTimer){clearInterval(mt5BridgeTimer);mt5BridgeTimer=null}
+ $("mt5BridgeToggle").textContent="Connect local MT5";
+ $("mt5BridgeStatus").textContent="Disconnected";
+}
+function pollMt5Bridge(){
+ fetch("http://127.0.0.1:8765/quote",{cache:"no-store"})
+ .then(function(response){return response.json().then(function(data){return {ok:response.ok,data:data}})})
+ .then(function(result){
+  var q=result.data;
+  if(!result.ok||!q.ok){$("mt5BridgeStatus").textContent="Waiting for MT5";$("mt5BridgeNote").textContent=q.message||"The local bridge has no live EURUSD quote.";return}
+  mt5LastQuote=q;
+  $("mt5BridgeStatus").textContent=(Date.now()-Number(q.tick_time_msc)>5000?"Stale · ":"Live · ")+q.symbol;
+  $("mt5LiveBid").textContent=fmt(Number(q.bid));
+  $("mt5LiveAsk").textContent=fmt(Number(q.ask));
+  $("mt5LiveTime").textContent=new Date(Number(q.tick_time_msc)).toLocaleTimeString("en-GB",{hour12:false});
+  if(lastTickEpoch){
+   var now=Date.now(),publicMs=lastTickEpoch*1000,mt5Ms=Number(q.tick_time_msc);
+   var delta=Math.abs(publicMs-mt5Ms);
+   $("mt5SyncDelta").textContent=delta+" ms";
+   if(now-publicMs<=5000&&now-mt5Ms<=5000&&delta<=3000&&now-lastAutoSampleAt>=5000&&lastTickEpoch!==lastSampledPublicEpoch&&mt5Ms!==lastSampledMt5Epoch){
+    var sample=window.LunaComparison.create({publicPrice:Number($("price").textContent),mt5Bid:Number(q.bid),mt5Ask:Number(q.ask),publicEpoch:lastTickEpoch,capturedAt:now});
+    sample.mt5TickEpoch=mt5Ms/1000;sample.timestampDeltaMs=delta;sample.captureMode="automatic";
+    comparisonHistory.unshift(sample);comparisonHistory=comparisonHistory.slice(0,50);saveComparisonHistory();renderComparisonHistory();
+    lastAutoSampleAt=now;lastSampledPublicEpoch=lastTickEpoch;lastSampledMt5Epoch=mt5Ms;mt5AutoSampleCount++;$("mt5AutoCount").textContent=String(mt5AutoSampleCount);
+    $("mt5BridgeNote").textContent="Automatic sample saved. Public and MT5 tick timestamps differed by "+delta+" ms. Latest 50 samples are retained locally.";
+   }else{
+    $("mt5BridgeNote").textContent="Connected. Waiting for fresh public and MT5 ticks within 3 seconds before saving a comparison.";
+   }
+  }else{$("mt5BridgeNote").textContent="MT5 is live. Connect the public feed and wait for a tick to begin synchronized comparisons."}
+ })
+ .catch(function(){
+  $("mt5BridgeStatus").textContent="Not reachable";
+  $("mt5BridgeNote").textContent="Could not reach the local helper. Confirm bridge.py is running on this same Windows computer and allow the browser's localhost request.";
+ });
+}
+function startMt5Bridge(){
+ $("mt5BridgeStatus").textContent="Connecting…";
+ fetch("http://127.0.0.1:8765/health",{cache:"no-store"})
+ .then(function(response){return response.json().then(function(data){return {ok:response.ok,data:data}})})
+ .then(function(result){
+  if(!result.ok||!result.data.ok)throw new Error(result.data.message||"MT5 terminal is not ready");
+  $("mt5BridgeToggle").textContent="Disconnect local MT5";
+  $("mt5BridgeStatus").textContent="Connected";
+  pollMt5Bridge();mt5BridgeTimer=setInterval(pollMt5Bridge,1000);
+ })
+ .catch(function(error){
+  $("mt5BridgeStatus").textContent="Connection failed";
+  $("mt5BridgeNote").textContent=error.message||"Start the local bridge and keep MT5 open on this computer.";
+ });
+}
+$("mt5BridgeToggle").addEventListener("click",function(){
+ if(mt5BridgeTimer){stopMt5Bridge();return}
+ startMt5Bridge();
+});
 function renderTimeframe(granularity,candles){
  var cfg=tfFrames[granularity],closes=candles.map(function(c){return c.close});
  var fetchedAt=timeText(Date.now()/1000,"Africa/Lagos")+" WAT";
@@ -275,7 +345,7 @@ function onSymbols(d){
 var comparisonHistory=[];
 var historyStorageKey="lunaFxMt5ComparisonsV1";
 function loadComparisonHistory(){
- try{var saved=JSON.parse(localStorage.getItem(historyStorageKey)||"[]");if(Array.isArray(saved))comparisonHistory=saved.filter(function(x){return x&&Number.isFinite(x.publicPrice)&&Number.isFinite(x.mt5Bid)&&Number.isFinite(x.mt5Ask)&&Number.isFinite(x.capturedAt)}).slice(0,50)}
+ try{var saved=JSON.parse(localStorage.getItem(historyStorageKey)||"[]");if(Array.isArray(saved))comparisonHistory=saved.filter(function(x){return x&&Number.isFinite(x.publicPrice)&&Number.isFinite(x.mt5Bid)&&Number.isFinite(x.mt5Ask)&&Number.isFinite(x.capturedAt)}).slice(0,50);mt5AutoSampleCount=comparisonHistory.filter(function(x){return x.captureMode==="automatic"}).length;var latestAuto=comparisonHistory.find(function(x){return x.captureMode==="automatic"});if(latestAuto){lastSampledPublicEpoch=Number(latestAuto.publicEpoch)||0;lastSampledMt5Epoch=Number(latestAuto.mt5TickEpoch)*1000||0}$("mt5AutoCount").textContent=String(mt5AutoSampleCount)}
  catch(e){comparisonHistory=[];$("historyStorageNote").textContent="Local history could not be read in this browser session; new samples may still be used temporarily."}
  renderComparisonHistory();
 }
@@ -292,12 +362,12 @@ function renderComparisonHistory(){
  $("histAvgSpread").textContent=s.count?s.avgSpreadPips.toFixed(2)+" pips":"—";
  $("histSigned").textContent=s.count?(s.avgBidDiffPips>=0?"+":"")+s.avgBidDiffPips.toFixed(2)+" / "+(s.avgAskDiffPips>=0?"+":"")+s.avgAskDiffPips.toFixed(2)+" pips":"—";
  var rows=$("historyRows");rows.innerHTML="";
- if(!comparisonHistory.length){rows.innerHTML='<div class="note">No comparison samples saved yet. Enter a simultaneous MT5 Bid/Ask quote and tap Compare.</div>';return}
- var head=document.createElement("div");head.className="history-row history-head";head.innerHTML="<span>Captured (WAT)</span><span>Public price</span><span>Bid diff</span><span>Ask diff</span>";rows.appendChild(head);
+ if(!comparisonHistory.length){rows.innerHTML='<div class="note">No comparison samples saved yet. Connect the local bridge for automatic samples or enter a manual quote.</div>';return}
+ var head=document.createElement("div");head.className="history-row history-head";head.innerHTML="<span>Captured (WAT)</span><span>Public price</span><span>Bid diff</span><span>Ask diff</span><span>Mode</span>";rows.appendChild(head);
  comparisonHistory.slice(0,10).forEach(function(x){
   var row=document.createElement("div");row.className="history-row";
   var wat=new Date(x.capturedAt).toLocaleString("en-GB",{timeZone:"Africa/Lagos",hour12:false});
-  [wat,Number(x.publicPrice).toFixed(5),(x.bidDiffPips>=0?"+":"")+Number(x.bidDiffPips).toFixed(1)+" pips",(x.askDiffPips>=0?"+":"")+Number(x.askDiffPips).toFixed(1)+" pips"].forEach(function(v){var cell=document.createElement("span");cell.textContent=v;row.appendChild(cell)});
+  [wat,Number(x.publicPrice).toFixed(5),(x.bidDiffPips>=0?"+":"")+Number(x.bidDiffPips).toFixed(1)+" pips",(x.askDiffPips>=0?"+":"")+Number(x.askDiffPips).toFixed(1)+" pips",x.captureMode==="automatic"?"Auto":"Manual"].forEach(function(v){var cell=document.createElement("span");cell.textContent=v;row.appendChild(cell)});
   rows.appendChild(row);
  });
 }
