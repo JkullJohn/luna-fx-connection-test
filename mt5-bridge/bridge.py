@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import json
 import logging
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from typing import Any
 from urllib.parse import urlparse
 
@@ -155,7 +155,7 @@ def main() -> None:
     LOG.info("%s. Listening only on http://%s:%s", message, HOST, PORT)
     if not connected:
         LOG.warning("Start MT5 and sign in locally; no credentials are accepted by this bridge.")
-    server = ThreadingHTTPServer((HOST, PORT), Handler)
+    server = HTTPServer((HOST, PORT), Handler)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
