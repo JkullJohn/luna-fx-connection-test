@@ -11,7 +11,7 @@ function addPanel(){
  panel.innerHTML='<h2>Live MT5 bridge · read-only</h2>'+
  '<p class="note">Connect the Windows MT5 Expert Advisor to this dashboard. The bridge reads EURUSD Bid/Ask only; it cannot place orders or access account funds. Your pairing token is kept in this browser tab session and is never sent to ChatGPT.</p>'+
  '<div class="formgrid"><label><span class="k">Private pairing token</span><input id="lunaBridgeToken" type="password" autocomplete="off" spellcheck="false" placeholder="Paste the same token configured in Netlify and MT5"></label>'+
- '<div style="display:flex;align-items:end;gap:8px;flex-wrap:wrap"><button id="lunaBridgeConnect" type="button">Connect bridge</button><button id="lunaBridgeDisconnect" type="button" style="background:#26384d;border-color:#465c75">Disconnect</button></div></div>'+
+ '<div style="display:flex;align-items:end;gap:8px;flex-wrap:wrap"><button id="lunaBridgeGenerate" type="button">Generate token</button><button id="lunaBridgeCopy" type="button" style="background:#26384d;border-color:#465c75">Copy token</button><button id="lunaBridgeConnect" type="button">Connect bridge</button><button id="lunaBridgeDisconnect" type="button" style="background:#26384d;border-color:#465c75">Disconnect</button></div></div>'+
  '<div class="comparegrid"><div class="metric"><div class="k">Bridge status</div><strong id="lunaBridgeStatus" class="bridge-status">Not connected</strong></div>'+
  '<div class="metric"><div class="k">MT5 symbol</div><strong id="lunaBridgeSymbol">—</strong></div>'+
  '<div class="metric"><div class="k">MT5 Bid</div><strong id="lunaBridgeBid">—</strong></div>'+
@@ -21,6 +21,8 @@ function addPanel(){
  '<p class="note" id="lunaBridgeHelp" style="margin-bottom:0">First configure the private LUNA_BRIDGE_TOKEN in Netlify and enter the same token in the MT5 Expert Advisor. Do not post or share the token.</p>';
  var anchor=$("mt5Compare");if(anchor)anchor.after(panel);else document.querySelector("main").appendChild(panel);
  tokenInput=$("lunaBridgeToken");statusEl=$("lunaBridgeStatus");bidEl=$("lunaBridgeBid");askEl=$("lunaBridgeAsk");timeEl=$("lunaBridgeTime");connectBtn=$("lunaBridgeConnect");disconnectBtn=$("lunaBridgeDisconnect");
+ $("lunaBridgeGenerate").addEventListener("click",function(){var bytes=new Uint8Array(32);crypto.getRandomValues(bytes);tokenInput.value=Array.from(bytes).map(function(b){return b.toString(16).padStart(2,"0")}).join("");status("New token generated — add it privately to Netlify and MT5",false);});
+ $("lunaBridgeCopy").addEventListener("click",function(){if(!tokenInput.value){status("Generate or enter a token first",false);return;}navigator.clipboard.writeText(tokenInput.value).then(function(){status("Token copied — keep it private",true);}).catch(function(){status("Copy unavailable; select and copy the token manually",false);});});
  var saved=sessionStorage.getItem("lunaMt5BridgeToken");if(saved)tokenInput.value=saved;
  connectBtn.addEventListener("click",connect);disconnectBtn.addEventListener("click",disconnect);
 }
