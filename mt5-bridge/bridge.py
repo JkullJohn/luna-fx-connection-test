@@ -18,6 +18,7 @@ PORT = 8765
 SYMBOL = "EURUSD"
 ALLOWED_ORIGINS = {
     "https://gilded-kelpie-ec57e5.netlify.app",
+    "https://deploy-preview-9--gilded-kelpie-ec57e5.netlify.app",
     "http://localhost:8000",
     "http://127.0.0.1:8000",
 }
