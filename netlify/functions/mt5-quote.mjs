@@ -2,15 +2,13 @@ import { getStore } from "@netlify/blobs";
 import { timingSafeEqual } from "node:crypto";
 import validation from "../../mt5-bridge-validation.js";
 
-const store = getStore("luna-mt5-bridge");
 const headers = { "Cache-Control":"no-store, max-age=0", "Content-Type":"application/json; charset=utf-8" };
-
 function reply(status, body) {
   return new Response(JSON.stringify(body), { status, headers });
 }
 function authorized(request) {
   const expected = process.env.LUNA_BRIDGE_TOKEN || "";
-  const supplied = (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
+  const supplied = (request.headers.get("authorization") || "").replace(/^Bearer\\s+/i, "");
   if (expected.length < 32 || supplied.length !== expected.length) return false;
   try { return timingSafeEqual(Buffer.from(expected), Buffer.from(supplied)); }
   catch { return false; }
@@ -22,6 +20,7 @@ export default async function handler(request) {
   }
   if (!authorized(request)) return reply(401, { error:"Bridge authentication failed." });
 
+  const store = getStore("luna-mt5-bridge");
   if (request.method === "POST") {
     const contentLength = Number(request.headers.get("content-length") || 0);
     if (contentLength > 1024) return reply(413, { error:"Quote payload is too large." });
