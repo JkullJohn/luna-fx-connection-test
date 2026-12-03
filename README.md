@@ -28,3 +28,8 @@ The feed diagnostics also show the browser's Lagos clock and the age of the late
 ## Safety
 
 This dashboard is informational and read-only. It does not request an MT5 login, password, API token or account access, and it cannot place trades or access trading funds. Public-feed quotes may differ from MT5 because of feed source, spread and timing.
+
+
+## Optional local MT5 quote bridge
+
+A Windows-only, loopback-bound helper is being added under `mt5-bridge/`. It reads only the current EURUSD Bid/Ask from the already-running MT5 desktop terminal; it does not read balances or credentials and contains no trade-execution calls. See [`mt5-bridge/README.md`](mt5-bridge/README.md) for setup. The local helper and dashboard must run on the same Windows computer. This feature remains under review until browser-to-localhost connectivity and synchronized quote sampling are tested on the user's machine.
