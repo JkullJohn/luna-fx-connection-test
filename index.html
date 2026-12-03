@@ -258,7 +258,7 @@ function drawRsi(vals){
 }
 function upsertTick(t){
  var epoch=Number(t.epoch),price=Number(t.quote);if(!Number.isFinite(epoch)||!Number.isFinite(price))return;
- lastTickEpoch=epoch;reconnectAttempts=0;$("price").textContent=fmt(price);$("ticktime").textContent=timeText(epoch,"Africa/Lagos")+" WAT · "+timeText(epoch,"UTC")+" UTC";$("updated").textContent=timeText(epoch,"UTC");updateClockDiagnostics();$("message").textContent="Live EURUSD ticks are arriving. Current chart candle is updated from the public tick stream.";
+ lastTickEpoch=epoch;window.lunaLastPublicTickReceivedAt=Date.now();window.lunaPublicTickSequence=(window.lunaPublicTickSequence||0)+1;reconnectAttempts=0;$("price").textContent=fmt(price);$("ticktime").textContent=timeText(epoch,"Africa/Lagos")+" WAT · "+timeText(epoch,"UTC")+" UTC";$("updated").textContent=timeText(epoch,"UTC");updateClockDiagnostics();$("message").textContent="Live EURUSD ticks are arriving. Current chart candle is updated from the public tick stream.";
  var minute=Math.floor(epoch/60)*60,last=bars[bars.length-1];
  if(!last||last.epoch<minute){bars.push({epoch:minute,open:price,high:price,low:price,close:price});if(bars.length>240)bars.shift()}
  else if(last.epoch===minute){last.high=Math.max(last.high,price);last.low=Math.min(last.low,price);last.close=price}
@@ -380,4 +380,5 @@ setInterval(function(){
 window.addEventListener("resize",function(){draw()});
 })();
 </script>
+<script src="./mt5-bridge.js"></script>
 </body></html>
