@@ -39,10 +39,11 @@ session already open on the computer.
 
 - The dashboard and this bridge must run on the same Windows computer. A
   dashboard opened on a phone cannot read a bridge running on the PC.
-- The first release is a connector foundation. The dashboard UI and automatic
-  comparison sampler are a separate integration step and are not yet enabled.
+- The dashboard includes a local-bridge panel and automatic comparison sampler,
+  but they remain unverified until tested on the user's Windows computer.
 - The browser must permit the production site's secure page to reach loopback
-  HTTP. This will be tested before the connector is treated as operational.
+  HTTP. Browser private-network preflight is handled, but browser policy and
+  local firewall behavior still need an end-to-end test.
 - If the terminal is closed, disconnected, or EURUSD has no fresh tick, the
   bridge reports that state rather than inventing a quote.
 
