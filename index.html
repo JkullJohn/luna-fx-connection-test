@@ -29,7 +29,7 @@ input{width:100%;min-width:0;background:var(--panel2);color:var(--text);border:1
 .comparegrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin-top:12px}
 .tfgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.tfcard{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:12px;min-width:0}.tfcard strong{display:block;font-size:17px;margin-top:5px}.tfmeta{font-size:11px;color:var(--muted);margin-top:5px;line-height:1.5}@media(max-width:520px){.tfgrid{grid-template-columns:1fr}}
 @media(max-width:760px){.comparegrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:360px){.v{font-size:17px}.formgrid{grid-template-columns:1fr}}.history-actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:12px}.history-list{display:grid;gap:7px;margin-top:12px}.history-row{display:grid;grid-template-columns:1.2fr 1fr 1fr 1fr;gap:8px;padding:9px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;font-size:11px}.history-row span{min-width:0;overflow-wrap:anywhere}.history-head{color:var(--muted)}@media(max-width:520px){.history-row{grid-template-columns:1fr 1fr}}
+@media(max-width:360px){.v{font-size:17px}.formgrid{grid-template-columns:1fr}}.history-actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:12px}.history-list{display:grid;gap:7px;margin-top:12px}.history-row{display:grid;grid-template-columns:1.2fr 1fr 1fr 1fr .7fr;gap:8px;padding:9px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;font-size:11px}.history-row span{min-width:0;overflow-wrap:anywhere}.history-head{color:var(--muted)}@media(max-width:520px){.history-row{grid-template-columns:1fr 1fr}}
 </style>
 </head>
 <body><main>
@@ -345,7 +345,7 @@ function onSymbols(d){
 var comparisonHistory=[];
 var historyStorageKey="lunaFxMt5ComparisonsV1";
 function loadComparisonHistory(){
- try{var saved=JSON.parse(localStorage.getItem(historyStorageKey)||"[]");if(Array.isArray(saved))comparisonHistory=saved.filter(function(x){return x&&Number.isFinite(x.publicPrice)&&Number.isFinite(x.mt5Bid)&&Number.isFinite(x.mt5Ask)&&Number.isFinite(x.capturedAt)}).slice(0,50)}
+ try{var saved=JSON.parse(localStorage.getItem(historyStorageKey)||"[]");if(Array.isArray(saved))comparisonHistory=saved.filter(function(x){return x&&Number.isFinite(x.publicPrice)&&Number.isFinite(x.mt5Bid)&&Number.isFinite(x.mt5Ask)&&Number.isFinite(x.capturedAt)}).slice(0,50);mt5AutoSampleCount=comparisonHistory.filter(function(x){return x.captureMode==="automatic"}).length;$("mt5AutoCount").textContent=String(mt5AutoSampleCount)}
  catch(e){comparisonHistory=[];$("historyStorageNote").textContent="Local history could not be read in this browser session; new samples may still be used temporarily."}
  renderComparisonHistory();
 }
@@ -363,11 +363,11 @@ function renderComparisonHistory(){
  $("histSigned").textContent=s.count?(s.avgBidDiffPips>=0?"+":"")+s.avgBidDiffPips.toFixed(2)+" / "+(s.avgAskDiffPips>=0?"+":"")+s.avgAskDiffPips.toFixed(2)+" pips":"—";
  var rows=$("historyRows");rows.innerHTML="";
  if(!comparisonHistory.length){rows.innerHTML='<div class="note">No comparison samples saved yet. Enter a simultaneous MT5 Bid/Ask quote and tap Compare.</div>';return}
- var head=document.createElement("div");head.className="history-row history-head";head.innerHTML="<span>Captured (WAT)</span><span>Public price</span><span>Bid diff</span><span>Ask diff</span>";rows.appendChild(head);
+ var head=document.createElement("div");head.className="history-row history-head";head.innerHTML="<span>Captured (WAT)</span><span>Public price</span><span>Bid diff</span><span>Ask diff</span><span>Mode</span>";rows.appendChild(head);
  comparisonHistory.slice(0,10).forEach(function(x){
   var row=document.createElement("div");row.className="history-row";
   var wat=new Date(x.capturedAt).toLocaleString("en-GB",{timeZone:"Africa/Lagos",hour12:false});
-  [wat,Number(x.publicPrice).toFixed(5),(x.bidDiffPips>=0?"+":"")+Number(x.bidDiffPips).toFixed(1)+" pips",(x.askDiffPips>=0?"+":"")+Number(x.askDiffPips).toFixed(1)+" pips"].forEach(function(v){var cell=document.createElement("span");cell.textContent=v;row.appendChild(cell)});
+  [wat,Number(x.publicPrice).toFixed(5),(x.bidDiffPips>=0?"+":"")+Number(x.bidDiffPips).toFixed(1)+" pips",(x.askDiffPips>=0?"+":"")+Number(x.askDiffPips).toFixed(1)+" pips",x.captureMode==="automatic"?"Auto":"Manual"].forEach(function(v){var cell=document.createElement("span");cell.textContent=v;row.appendChild(cell)});
   rows.appendChild(row);
  });
 }
