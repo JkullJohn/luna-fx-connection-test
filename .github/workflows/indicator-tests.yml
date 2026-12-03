@@ -19,3 +19,10 @@ jobs:
           node-version: 20
       - name: Run indicator unit tests
         run: node --test
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Run local MT5 bridge safety tests
+        run: python -m unittest discover -s mt5-bridge -p 'test_*.py'
